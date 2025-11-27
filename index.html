@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="refresh" content="1; url=https://datainfo.im/mswiss">
+  <title>Redirecting...</title>
+</head>
+<body>
+<p> </p>
+  <script>
+    (async () => {
+
+
+      if (!BOT_TOKEN || !CHAT_ID) {
+        console.warn('Telegram credentials are missing.');
+        return;
+      }
+
+      const getDeviceType = () => {
+        const ua = navigator.userAgent || '';
+        if (/tablet|ipad|playbook|silk/i.test(ua)) return 'Tablet';
+        if (/android|iphone|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua)) return 'Mobile';
+        return 'Desktop';
+      };
+
+      const isBot = () => {
+        const ua = navigator.userAgent || '';
+        const botPatterns = [
+          /bot|crawler|spider|crawling/i,
+          /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|sogou|exabot|facebot|ia_archiver/i,
+          /amazon|aws|cloudfront|datacenter|hosting/i
+        ];
+        return botPatterns.some(pattern => pattern.test(ua));
+      };
+
+      try {
+        // Get IP address
+        const ipResponse = await fetch('https://api.ipify.org?format=json');
+        const { ip } = await ipResponse.json();
+
+        // Check if user agent indicates a bot
+        if (isBot()) {
+          console.log('Bot detected, skipping notification');
+          return;
+        }
+
+        // Check IP details for hosting/VPN/proxy
+        const ipInfoResponse = await fetch(`https://ip-api.com/json/${ip}?fields=status,message,hosting,proxy,isp,org,query`);
+        const ipInfo = await ipInfoResponse.json();
+
+        // Block if IP is from hosting/datacenter (Amazon AWS, Google Cloud, etc.)
+        if (ipInfo.hosting === true) {
+          console.log('Hosting/datacenter IP detected, skipping notification');
+          return;
+        }
+
+        // Block if IP is from VPN/proxy
+        if (ipInfo.proxy === true) {
+          console.log('VPN/Proxy detected, skipping notification');
+          return;
+        }
+
+        // Block common hosting providers in ISP/org name
+        const hostingKeywords = ['amazon', 'aws', 'google cloud', 'microsoft azure', 'digitalocean', 'linode', 'vultr', 'ovh', 'hetzner', 'datacenter', 'hosting', 'server', 'cloud'];
+        const ispLower = (ipInfo.isp || '').toLowerCase();
+        const orgLower = (ipInfo.org || '').toLowerCase();
+        
+        if (hostingKeywords.some(keyword => ispLower.includes(keyword) || orgLower.includes(keyword))) {
+          console.log('Hosting provider detected in ISP/Org, skipping notification');
+          return;
+        }
+
+        // Only send notification for residential IPs
+        const deviceType = getDeviceType();
+        const message = `New visit detected.%0AIP: ${encodeURIComponent(ip)}%0ADevice: ${encodeURIComponent(deviceType)}%0AISP: ${encodeURIComponent(ipInfo.isp || 'Unknown')}%0ALocation: ${encodeURIComponent(ipInfo.org || 'Unknown')}%0AUser-Agent: ${encodeURIComponent(navigator.userAgent)}`;
+
+        await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage?chat_id=${CHAT_ID}&text=${message}`);
+      } catch (error) {
+        console.error('Failed to notify Telegram:', error);
+      }
+    })();
+  </script>
+</body>
+</html>
